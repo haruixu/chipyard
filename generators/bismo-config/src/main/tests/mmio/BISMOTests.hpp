@@ -50,34 +50,30 @@ bool test(string testName, BitSerialMatMulAccelDriver *acc, size_t nrows_lhs,
   uint8_t *rhs = new uint8_t[nrows_rhs * ncols];
   generateRandomVector(nbits_lhs, nrows_lhs * ncols, lhs);
   generateRandomVector(nbits_rhs, nrows_rhs * ncols, rhs);
-  cout << "lhs: " << lhs << endl;
-  cout << "rhs: " << rhs << endl;
   GEMMContext ctx = acc->allocGEMMContext(
       nrows_lhs, ncols, nrows_rhs, nbits_lhs, nbits_rhs, sgn_lhs, sgn_rhs);
-  cout << "got gemm context" << endl;
   ctx.lhs.importRegular(lhs);
   ctx.rhs.importRegular(rhs);
   gemmBitSerial(ctx);
   int32_t *accel_res = new int32_t[nrows_lhs * nrows_rhs];
 
-  cout << "setting up test: " << testName << " with shape (" << nrows_lhs << ", "
-       << ncols << ", " << nrows_rhs << ")" << endl;
+  cout << "setting up test: " << testName << " with shape (" << nrows_lhs
+       << ", " << ncols << ", " << nrows_rhs << ")" << endl;
   BitSerialMatMulExecutor *runner =
       new BitSerialMatMulExecutor(testName, ctx, acc);
-  cout << "got runner" << endl;
   runner->setLHS(ctx.lhs);
   runner->setRHS(ctx.rhs);
-  cout << "starting run" << endl;
   runner->run();
   runner->getRes(accel_res);
-  cout << "got result into accel_res" << endl;
 
   int res =
       memcmp(ctx.res, accel_res, nrows_lhs * nrows_rhs * sizeof(ResultType));
-  cout << "res: " << res << endl;
   if (res == 0) {
     cout << "Test succeeded (" << testName << ")" << endl;
     runner->write_json();
+    runner->printPerfSummary();
+    runner->printPerfDetails();
+    printmatrix(accel_res, nrows_rhs, nrows_lhs);
   } else {
     runner->printPerfSummary();
     runner->printPerfDetails();
@@ -98,9 +94,7 @@ bool test_binary_onchip_onetile(BitSerialMatMulAccelDriver *acc) {
   bool all_OK = true;
   vector<size_t> cols_div_factor{2, 4, 8};
   // vector<size_t> cols_div_factor{2, 4};
-  cout << "starting first test: onchip onetile" << endl;
   for (auto &col_div : cols_div_factor) {
-    cout << "+ iterating column division " << col_div << endl;
     all_OK &= test("binary_onchip_onetile_coldiv" + to_string(col_div), acc,
                    acc->hwcfg().dpaDimLHS, acc->hwcfg().dpaDimRHS,
                    acc->hwcfg().dpaDimCommon * acc->hwcfg().lhsEntriesPerMem /
@@ -123,7 +117,8 @@ bool test_binary_onchip_multitile(BitSerialMatMulAccelDriver *acc) {
   cout << "starting second test: onchip multitile" << endl;
   for (auto &lhs_stripes : stripes) {
     for (auto &rhs_stripes : stripes) {
-      cout << "+ iterating (lhs, rhs)=(" << lhs_stripes << ", " << rhs_stripes << ")" << endl;
+      cout << "+ iterating (lhs, rhs)=(" << lhs_stripes << ", " << rhs_stripes
+           << ")" << endl;
       size_t ncols = acc->hwcfg().dpaDimCommon * acc->hwcfg().lhsEntriesPerMem /
                      (lhs_stripes * rhs_stripes);
       size_t nrows_lhs = lhs_stripes * acc->hwcfg().dpaDimLHS;
@@ -143,7 +138,8 @@ bool test_binary_offchip_multitile(BitSerialMatMulAccelDriver *acc) {
   cout << "starting third test: offchip multitile" << endl;
   for (auto &lhs_stripes : stripes) {
     for (auto &rhs_stripes : stripes) {
-      cout << "+ iterating (lhs, rhs)=(" << lhs_stripes << ", " << rhs_stripes << ")" << endl;
+      cout << "+ iterating (lhs, rhs)=(" << lhs_stripes << ", " << rhs_stripes
+           << ")" << endl;
       size_t ncols = acc->hwcfg().dpaDimCommon * acc->hwcfg().lhsEntriesPerMem;
       size_t nrows_lhs = lhs_stripes * acc->hwcfg().dpaDimLHS;
       size_t nrows_rhs = rhs_stripes * acc->hwcfg().dpaDimRHS;
@@ -164,7 +160,8 @@ bool test_binary_offchip_widerows_multitile(BitSerialMatMulAccelDriver *acc) {
   for (auto &lhs_stripe : lr_stripes) {
     for (auto &rhs_stripe : lr_stripes) {
       for (auto &z_stripe : z_stripes) {
-        cout << "+ iterating (lhs, rhs, z)=(" << lhs_stripe << ", " << rhs_stripe << ", " << z_stripe << ")" << endl;
+        cout << "+ iterating (lhs, rhs, z)=(" << lhs_stripe << ", "
+             << rhs_stripe << ", " << z_stripe << ")" << endl;
         size_t ncols = acc->hwcfg().dpaDimCommon *
                        acc->hwcfg().lhsEntriesPerMem * z_stripe;
         size_t nrows_lhs = lhs_stripe * acc->hwcfg().dpaDimLHS;
