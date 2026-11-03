@@ -152,16 +152,11 @@ class BitSerialMatMulAccelDriver {
 public:
   uintptr_t mem_offset;
   BitSerialMatMulAccelDriver(uintptr_t mem_offset_in) {
-    cout << "==> starting initing driver" << endl;
     mem_offset = mem_offset_in;
-    cout << "got mem offset: " << mem_offset << endl;
     m_accel = new BitSerialMatMulAccel(mem_offset_in);
-    cout << "got accel" << endl;
     m_fclk = 200.0;
     update_hw_cfg();
-    cout << "updated hw cfg" << endl;
     measure_fclk();
-    cout << "measured fclk" << endl;
   }
 
   void perf_set_cc_enable(bool e) { m_accel->set_perf_cc_enable(e ? 1 : 0); }
@@ -477,38 +472,16 @@ protected:
 
   // get the instantiated hardware config from accelerator
   void update_hw_cfg() {
-    cout << "==> updating acc: " << endl;
-
     m_cfg.accWidth = m_accel->get_hw_accWidth();
-
-    cout << "accwidth: " << m_cfg.accWidth << endl;
     m_cfg.cmdQueueEntries = m_accel->get_hw_cmdQueueEntries();
-
-    cout << "queue entries: " << m_cfg.cmdQueueEntries << endl;
     m_cfg.dpaDimCommon = m_accel->get_hw_dpaDimCommon();
-
-    cout << "dpa dim common" << m_cfg.dpaDimCommon << endl;
     m_cfg.dpaDimLHS = m_accel->get_hw_dpaDimLHS();
-
-    cout << "dpa dims lhs" << m_cfg.dpaDimLHS << endl;
     m_cfg.dpaDimRHS = m_accel->get_hw_dpaDimRHS();
-
-    cout << "dpa dims rhs" << m_cfg.dpaDimRHS << endl;
     m_cfg.lhsEntriesPerMem = m_accel->get_hw_lhsEntriesPerMem();
-
-    cout << "lhs entries per mem" << m_cfg.lhsEntriesPerMem << endl;
     m_cfg.maxShiftSteps = m_accel->get_hw_maxShiftSteps();
-
-    cout << "max shift steps" << m_cfg.maxShiftSteps << endl;
     m_cfg.readChanWidth = m_accel->get_hw_readChanWidth();
-
-    cout << "read channel width" << m_cfg.readChanWidth << endl;
     m_cfg.rhsEntriesPerMem = m_accel->get_hw_rhsEntriesPerMem();
-
-    cout << "rhs entries per mem" << m_cfg.rhsEntriesPerMem << endl;
     m_cfg.writeChanWidth = m_accel->get_hw_writeChanWidth();
-
-    cout << "write channel width" << m_cfg.writeChanWidth << endl;
   }
 };
 #endif // BitSerialMatMulAccelDriver_H

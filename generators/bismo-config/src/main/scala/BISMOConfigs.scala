@@ -9,9 +9,9 @@ object BISMOConfigs {
   // BISMO variables
   val dpaDimLHS = 8;
   val dpaDimRHS = 8
-  val dpaDimCommon = 256;
-  val lhsEntriesPerMem = 64 * 32 * 1024 / (8 * 256)
-  val rhsEntriesPerMem = 64 * 32 * 1024 / (8 * 256)
+  val dpaDimCommon = 64;
+  val lhsEntriesPerMem = 128;
+  val rhsEntriesPerMem = 128;
   val cmdQueueEntries = 16
   val bismoInitParams = new BitSerialMatMulParams(
     dpaDimLHS = dpaDimLHS,
