@@ -41,24 +41,74 @@ using namespace std;
 
 using namespace gemmbitserial;
 
+// build with -DBISMO_VERBOSE=1 to get perf summaries for passing tests too
+#ifndef BISMO_VERBOSE
+#define BISMO_VERBOSE 0
+#endif
+
 // BISMO top-level tests
+
+// Fast xorshift64 PRNG: a handful of instructions per 64 random bits, much
+// cheaper than rand() on the simulated core.
+static uint64_t g_xorshift_state = 0x9E3779B97F4A7C15ull;
+static inline uint64_t xorshift64() {
+  uint64_t x = g_xorshift_state;
+  x ^= x << 13;
+  x ^= x >> 7;
+  x ^= x << 17;
+  g_xorshift_state = x;
+  return x;
+}
+
+// Fill an unsigned binary BitSerialMatrix directly in its packed layout,
+// 64 bits per word, skipping the byte-per-element generate + importRegular
+// path. Padding rows/columns are zeroed, as importRegular would leave them.
+static void fillRandomBinary(BitSerialMatrix &m) {
+  assert(m.nbits == 1 && !m.issigned);
+  const uint64_t wpr = m.wordsPerRow();
+  const uint64_t full_words = m.ncols / 64;
+  const uint64_t rem_bits = m.ncols % 64;
+  for (uint64_t r = 0; r < m.nrows_a; r++) {
+    uint64_t *row = m.rowptr(0, r);
+    for (uint64_t w = 0; w < wpr; w++) {
+      if (r >= m.nrows || w > full_words) {
+        row[w] = 0;
+      } else if (w < full_words) {
+        row[w] = xorshift64();
+      } else { // w == full_words: partially used last word (or padding)
+        row[w] = rem_bits ? (xorshift64() & ((1ull << rem_bits) - 1)) : 0;
+      }
+    }
+  }
+}
+
+// Fill a BitSerialMatrix with random values of its bit width. Binary unsigned
+// matrices take the fast path; anything else falls back to the generic one.
+static void fillRandom(BitSerialMatrix &m) {
+  if (m.nbits == 1 && !m.issigned) {
+    fillRandomBinary(m);
+    return;
+  }
+  uint8_t *tmp = new uint8_t[m.nrows * m.ncols];
+  generateRandomVector(m.nbits, m.nrows * m.ncols, tmp);
+  m.importRegular(tmp);
+  delete[] tmp;
+}
 
 bool test(string testName, BitSerialMatMulAccelDriver *acc, size_t nrows_lhs,
           size_t nrows_rhs, size_t ncols, size_t nbits_lhs = 1,
           size_t nbits_rhs = 1, bool sgn_lhs = false, bool sgn_rhs = false) {
-  uint8_t *lhs = new uint8_t[nrows_lhs * ncols];
-  uint8_t *rhs = new uint8_t[nrows_rhs * ncols];
-  generateRandomVector(nbits_lhs, nrows_lhs * ncols, lhs);
-  generateRandomVector(nbits_rhs, nrows_rhs * ncols, rhs);
   GEMMContext ctx = acc->allocGEMMContext(
       nrows_lhs, ncols, nrows_rhs, nbits_lhs, nbits_rhs, sgn_lhs, sgn_rhs);
-  ctx.lhs.importRegular(lhs);
-  ctx.rhs.importRegular(rhs);
+  fillRandom(ctx.lhs);
+  fillRandom(ctx.rhs);
   gemmBitSerial(ctx);
   int32_t *accel_res = new int32_t[nrows_lhs * nrows_rhs];
 
+#if BISMO_VERBOSE
   cout << "setting up test: " << testName << " with shape (" << nrows_lhs
        << ", " << ncols << ", " << nrows_rhs << ")" << endl;
+#endif
   BitSerialMatMulExecutor *runner =
       new BitSerialMatMulExecutor(testName, ctx, acc);
   runner->setLHS(ctx.lhs);
@@ -68,24 +118,25 @@ bool test(string testName, BitSerialMatMulAccelDriver *acc, size_t nrows_lhs,
 
   int res =
       memcmp(ctx.res, accel_res, nrows_lhs * nrows_rhs * sizeof(ResultType));
+  // one line per test; every cout goes host-side through pk, so keep it short
+  cout << (res == 0 ? "PASS " : "FAIL ") << testName
+       << " cycles=" << (uint32_t)runner->getLastRuntimeCycles() << '\n';
   if (res == 0) {
-    cout << "Test succeeded (" << testName << ")" << endl;
     runner->write_json();
+#if BISMO_VERBOSE
     runner->printPerfSummary();
     runner->printPerfDetails();
-    printmatrix(accel_res, nrows_rhs, nrows_lhs);
+#endif
   } else {
+    // full details only when something went wrong
     runner->printPerfSummary();
     runner->printPerfDetails();
-    cout << "Test failed (" << testName << ")" << endl;
     cout << "Expected: " << endl;
     printmatrix(ctx.res, nrows_rhs, nrows_lhs);
     cout << "Produced: " << endl;
     printmatrix(accel_res, nrows_rhs, nrows_lhs);
   }
   delete runner;
-  delete[] lhs;
-  delete[] rhs;
   delete[] accel_res;
   return res == 0;
 }
@@ -100,7 +151,6 @@ bool test_binary_onchip_onetile(BitSerialMatMulAccelDriver *acc) {
                    acc->hwcfg().dpaDimCommon * acc->hwcfg().lhsEntriesPerMem /
                        col_div);
   }
-  cout << "finished first test: onchip onetile" << endl;
   return all_OK;
 }
 
@@ -114,11 +164,8 @@ bool test_binary_size_independent(BitSerialMatMulAccelDriver *acc) {
 bool test_binary_onchip_multitile(BitSerialMatMulAccelDriver *acc) {
   bool all_OK = true;
   vector<size_t> stripes{2, /*3,*/ 4};
-  cout << "starting second test: onchip multitile" << endl;
   for (auto &lhs_stripes : stripes) {
     for (auto &rhs_stripes : stripes) {
-      cout << "+ iterating (lhs, rhs)=(" << lhs_stripes << ", " << rhs_stripes
-           << ")" << endl;
       size_t ncols = acc->hwcfg().dpaDimCommon * acc->hwcfg().lhsEntriesPerMem /
                      (lhs_stripes * rhs_stripes);
       size_t nrows_lhs = lhs_stripes * acc->hwcfg().dpaDimLHS;
@@ -128,18 +175,14 @@ bool test_binary_onchip_multitile(BitSerialMatMulAccelDriver *acc) {
                      acc, nrows_lhs, nrows_rhs, ncols);
     }
   }
-  cout << "finished second test: onchip multitile" << endl;
   return all_OK;
 }
 
 bool test_binary_offchip_multitile(BitSerialMatMulAccelDriver *acc) {
   bool all_OK = true;
   vector<size_t> stripes{2, /*3,*/ 4};
-  cout << "starting third test: offchip multitile" << endl;
   for (auto &lhs_stripes : stripes) {
     for (auto &rhs_stripes : stripes) {
-      cout << "+ iterating (lhs, rhs)=(" << lhs_stripes << ", " << rhs_stripes
-           << ")" << endl;
       size_t ncols = acc->hwcfg().dpaDimCommon * acc->hwcfg().lhsEntriesPerMem;
       size_t nrows_lhs = lhs_stripes * acc->hwcfg().dpaDimLHS;
       size_t nrows_rhs = rhs_stripes * acc->hwcfg().dpaDimRHS;
@@ -148,7 +191,6 @@ bool test_binary_offchip_multitile(BitSerialMatMulAccelDriver *acc) {
                      acc, nrows_lhs, nrows_rhs, ncols);
     }
   }
-  cout << "finished third test: offchip multitile" << endl;
   return all_OK;
 }
 
@@ -156,12 +198,9 @@ bool test_binary_offchip_widerows_multitile(BitSerialMatMulAccelDriver *acc) {
   bool all_OK = true;
   vector<size_t> lr_stripes{1, 2, 4};
   vector<size_t> z_stripes{2, 4};
-  cout << "starting fourth test: offchip widerows multitile" << endl;
   for (auto &lhs_stripe : lr_stripes) {
     for (auto &rhs_stripe : lr_stripes) {
       for (auto &z_stripe : z_stripes) {
-        cout << "+ iterating (lhs, rhs, z)=(" << lhs_stripe << ", "
-             << rhs_stripe << ", " << z_stripe << ")" << endl;
         size_t ncols = acc->hwcfg().dpaDimCommon *
                        acc->hwcfg().lhsEntriesPerMem * z_stripe;
         size_t nrows_lhs = lhs_stripe * acc->hwcfg().dpaDimLHS;
@@ -173,6 +212,5 @@ bool test_binary_offchip_widerows_multitile(BitSerialMatMulAccelDriver *acc) {
       }
     }
   }
-  cout << "finished fourth test: offchip widerows multitile" << endl;
   return all_OK;
 }

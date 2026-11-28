@@ -38,7 +38,9 @@
 int main(int argc, char const *argv[]) {
   uintptr_t mem_offset = syscall(SYS_paddr_to_vaddr, 0x70002000, 0x200);
   BitSerialMatMulAccelDriver *acc = new BitSerialMatMulAccelDriver(mem_offset);
+#if BISMO_VERBOSE
   acc->print_hwcfg_summary();
+#endif
 
   bool all_OK = true;
   // all_OK &= test_binary_offchip_widerows_multitile(acc);

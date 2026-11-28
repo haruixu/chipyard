@@ -250,6 +250,9 @@ public:
 
   void run()
   {
+    // make sure all CPU writes to the DMA buffers (setLHS/setRHS) are done
+    // before the accelerator is started; volatile MMIO alone does not order them
+    asm volatile("fence rw, rw" ::: "memory");
     clear_all_queue_pointers();
     m_acc->set_stage_enables(0, 0, 0);
     // initial fill-up of the instruction queues
@@ -277,6 +280,8 @@ public:
     // wait until the result stage has no instructions std::left (= all finished)
     while (!allFinished())
       ;
+    // don't let reads of the result buffer move above the completion poll
+    asm volatile("fence rw, rw" ::: "memory");
     // disable all stages
     m_acc->set_stage_enables(0, 0, 0);
     // stop the cycle counter
