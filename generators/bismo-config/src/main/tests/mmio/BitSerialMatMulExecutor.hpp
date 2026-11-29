@@ -143,6 +143,7 @@ public:
 
   bool write_json()
   {
+    collectPerf();
     ofstream myfile;
 
     myfile.open("rocc-" + to_string(m_hwcfg.dpaDimLHS) + "-" + to_string(m_hwcfg.dpaDimRHS) + "-" + to_string(m_hwcfg.dpaDimCommon) + ".json", ios::out | ios::app);
@@ -410,7 +411,8 @@ public:
     return getHWPeakBinaryOpsPerCycle() / getHWWriteBW();
   }
 
-  void printPerfSummary()
+  // fill the perf struct; used by write_json and the print functions
+  void collectPerf()
   {
     perf.test_name = test_name;
     perf.tot_workload = getWorkloadBinaryOpCount(true);
@@ -432,6 +434,38 @@ public:
     perf.hw_comp_bound_oi_read = getHWCompBoundReadOI();
     perf.hw_comp_bound_oi_write = getHWCompBoundWriteOI();
 
+    perf.ctrl_state_fetch_csGetCmd = m_fetch_cstate_cycles[0];
+    perf.ctrl_state_fetch_csRun = m_fetch_cstate_cycles[1];
+    perf.ctrl_state_fetch_csSend = m_fetch_cstate_cycles[2];
+    perf.ctrl_state_fetch_csReceive = m_fetch_cstate_cycles[3];
+
+    perf.ctrl_state_exec_csGetCmd = m_exec_cstate_cycles[0];
+    perf.ctrl_state_exec_csRun = m_exec_cstate_cycles[1];
+    perf.ctrl_state_exec_csSend = m_exec_cstate_cycles[2];
+    perf.ctrl_state_exec_csReceive = m_exec_cstate_cycles[3];
+
+    perf.ctrl_state_res_csGetCmd = m_result_cstate_cycles[0];
+    perf.ctrl_state_res_csRun = m_result_cstate_cycles[1];
+    perf.ctrl_state_res_csSend = m_result_cstate_cycles[2];
+    perf.ctrl_state_res_csReceive = m_result_cstate_cycles[3];
+
+    perf.dram_reads = m_bytes_to_fetch;
+    perf.peak_rd_bandwidth = getHWReadBW();
+    perf.effective_rd_bandwidth = (double)m_bytes_to_fetch / getLastRuntimeCycles();
+    perf.fetch_rd_bandwidth = (double)m_bytes_to_fetch / m_fetch_cstate_cycles[csRun];
+
+    perf.dram_writes = m_bytes_to_write;
+    perf.peak_wr_bandwidth = getHWWriteBW();
+    perf.effective_wr_bandwidth = (double)m_bytes_to_write / getLastRuntimeCycles();
+    perf.result_wr_bandwidth = (double)m_bytes_to_write / m_result_cstate_cycles[csRun];
+
+    perf.execute_stage_efficiency = getWorkloadBinaryOpCount(true) / ((m_exec_cstate_cycles[csRun] * getHWPeakBinaryOpsPerCycle()));
+
+  }
+
+  void printPerfSummary()
+  {
+    collectPerf();
     std::cout << "Performance Summary ====================================" << std::endl;
     std::cout << "Total workload: " << perf.tot_workload << " binary ops" << std::endl;
     std::cout << "Actual workload: " << getWorkloadBinaryOpCount(false) << " binary ops ";
@@ -457,33 +491,7 @@ public:
 
   void printPerfDetails()
   {
-    perf.ctrl_state_fetch_csGetCmd = m_fetch_cstate_cycles[0];
-    perf.ctrl_state_fetch_csRun = m_fetch_cstate_cycles[1];
-    perf.ctrl_state_fetch_csSend = m_fetch_cstate_cycles[2];
-    perf.ctrl_state_fetch_csReceive = m_fetch_cstate_cycles[3];
-
-    perf.ctrl_state_exec_csGetCmd = m_exec_cstate_cycles[0];
-    perf.ctrl_state_exec_csRun = m_exec_cstate_cycles[1];
-    perf.ctrl_state_exec_csSend = m_exec_cstate_cycles[2];
-    perf.ctrl_state_exec_csReceive = m_exec_cstate_cycles[3];
-
-    perf.ctrl_state_res_csGetCmd = m_result_cstate_cycles[0];
-    perf.ctrl_state_res_csRun = m_result_cstate_cycles[1];
-    perf.ctrl_state_res_csSend = m_result_cstate_cycles[2];
-    perf.ctrl_state_res_csReceive = m_result_cstate_cycles[3];
-
-    perf.dram_reads = m_bytes_to_fetch;
-    perf.peak_rd_bandwidth = getHWReadBW();
-    perf.effective_rd_bandwidth = (double)m_bytes_to_fetch / getLastRuntimeCycles();
-    perf.fetch_rd_bandwidth = (double)m_bytes_to_fetch / m_fetch_cstate_cycles[csRun];
-
-    perf.dram_writes = m_bytes_to_write;
-    perf.peak_perf = getHWWriteBW();
-    perf.effective_wr_bandwidth = (double)m_bytes_to_write / getLastRuntimeCycles();
-    perf.result_wr_bandwidth = (double)m_bytes_to_write / m_result_cstate_cycles[csRun];
-
-    perf.execute_stage_efficiency = getWorkloadBinaryOpCount(true) / ((m_exec_cstate_cycles[csRun] * getHWPeakBinaryOpsPerCycle()));
-
+    collectPerf();
     int colwidth = 11;
     std::cout << "Cycles Spent in ControllerState ========================" << std::endl;
     std::cout << std::left << std::setw(colwidth) << "Stage";
