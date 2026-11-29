@@ -12,7 +12,10 @@ object BISMOConfigs {
   val dpaDimCommon = 64;
   val lhsEntriesPerMem = 128;
   val rhsEntriesPerMem = 128;
-  val cmdQueueEntries = 16
+  val cmdQueueEntries = 256
+  // fetch read bursts: 8 beats x 8 B = 64 B = one cache line. Set to 1 for
+  // the old single-beat behaviour. Software FETCH_SIZEALIGN must be >= this.
+  val fetchBurstBeats = 8
   val bismoInitParams = new BitSerialMatMulParams(
     dpaDimLHS = dpaDimLHS,
     dpaDimRHS = dpaDimRHS,
@@ -21,7 +24,8 @@ object BISMOConfigs {
     rhsEntriesPerMem = rhsEntriesPerMem,
     // TODO make seperate for FPGA
     mrp = fpgatidbits.PlatformWrapper.PYNQZ1Params.toMemReqParams(),
-    cmdQueueEntries = cmdQueueEntries
+    cmdQueueEntries = cmdQueueEntries,
+    fetchBurstBeats = fetchBurstBeats
   )
 
   // AXI

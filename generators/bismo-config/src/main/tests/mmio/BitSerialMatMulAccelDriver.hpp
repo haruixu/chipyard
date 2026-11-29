@@ -45,7 +45,8 @@
 #define EXECRES_TOKENS 2
 #define N_CTRL_STATES 4
 #define FETCH_ADDRALIGN 64
-#define FETCH_SIZEALIGN 8
+// fetch block sizes must be whole read bursts: fetchBurstBeats (8) x 8 B
+#define FETCH_SIZEALIGN 64
 
 // #define max(x, y)(x > y ? x : y)
 #define FETCH_ALIGN max(FETCH_ADDRALIGN, FETCH_SIZEALIGN)

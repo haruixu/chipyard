@@ -203,7 +203,12 @@ class BISMOTileLinkModule(params: BISMOTileLinkParams)(implicit p: Parameters)
     impl.io.memPort(0).memRdReq.ready := dbb.ar.ready
     dbb.ar.bits.addr := impl.io.memPort(0).memRdReq.bits.addr
     dbb.ar.bits.size := log2Ceil(bismoInitParams.mrp.dataWidth / 8).U
-    dbb.ar.bits.len := 0.U
+    // AXI len = beats - 1; numBytes is a whole number of beats
+    dbb.ar.bits.len := (impl.io.memPort(0).memRdReq.bits.numBytes >>
+      log2Ceil(bismoInitParams.mrp.dataWidth / 8)) - 1.U
+    // must be INCR: left unassigned it elaborates to 0 (FIXED), which for
+    // len > 0 would re-read the same address on every beat
+    dbb.ar.bits.burst := AXI4Parameters.BURST_INCR
     dbb.ar.bits.id := impl.io.memPort(0).memRdReq.bits.channelID
 
     dbb.r.ready := impl.io.memPort(0).memRdRsp.ready
@@ -220,6 +225,7 @@ class BISMOTileLinkModule(params: BISMOTileLinkParams)(implicit p: Parameters)
     dbb.aw.bits.addr := impl.io.memPort(0).memWrReq.bits.addr
     dbb.aw.bits.id := impl.io.memPort(0).memWrReq.bits.channelID
     dbb.aw.bits.len := 0.U
+    dbb.aw.bits.burst := AXI4Parameters.BURST_INCR
     dbb.aw.bits.size := log2Ceil(bismoInitParams.mrp.dataWidth / 8).U
 
     // MemWrDat
