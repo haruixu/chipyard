@@ -45,9 +45,10 @@ int main(int argc, char const *argv[]) {
   bool all_OK = true;
   // all_OK &= test_binary_offchip_widerows_multitile(acc);
   all_OK &= test_binary_onchip_onetile(acc);
-  //all_OK &= test_binary_onchip_multitile(acc);
-  //all_OK &= test_binary_offchip_multitile(acc);
-  //all_OK &= test_binary_offchip_widerows_multitile(acc);
+  // all_OK &= test_binary_onchip_multitile(acc);
+  // all_OK &= test_binary_offchip_multitile(acc);
+  // all_OK &= test_binary_offchip_widerows_multitile(acc);
+  // all_OK &= test_multibit_onchip_onetile(acc);
 
   if (all_OK) {
     cout << "All tests passed succesfully" << endl;
