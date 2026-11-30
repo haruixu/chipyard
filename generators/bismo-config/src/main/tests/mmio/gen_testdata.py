@@ -8,10 +8,9 @@ on the host instead and writes the results to testdata.hpp.
 
 The matrices are reproduced exactly: each test reseeds xorshift64 with
 FNV-1a(test name) and fills LHS then RHS row by row, as fillRandomBinary()
-in BISMOTests.hpp
-(fillRandomUnsigned: bit plane, row, word) does. Keep the two in sync.
+in BISMOTests.hpp does. Keep the two in sync.
 
-Only unsigned tests are covered; signed ones fall back to gemmBitSerial().
+Only unsigned binary tests are covered; others fall back to gemmBitSerial().
 Hardware dims are read from BISMOConfigs.scala unless given on the command line.
 """
 import argparse
@@ -57,33 +56,19 @@ def random_binary_rows(rng, nrows, ncols):
     return rows
 
 
-def golden(name, nl, nr, nc, lbits=1, rbits=1):
-    """Unsigned only. Bit planes are drawn LHS plane 0..lbits-1, then RHS."""
+def golden(name, nl, nr, nc):
     rng = XorShift64(fnv1a64(name))
-    lhs = [random_binary_rows(rng, nl, nc) for _ in range(lbits)]
-    rhs = [random_binary_rows(rng, nr, nc) for _ in range(rbits)]
+    lhs = random_binary_rows(rng, nl, nc)
+    rhs = random_binary_rows(rng, nr, nc)
     # gemmbitserial layout: res[rhs_row * nrows_lhs + lhs_row]
-    res = []
-    for r in range(nr):
-        for l in range(nl):
-            acc = 0
-            for i in range(lbits):
-                for j in range(rbits):
-                    acc += (lhs[i][l] & rhs[j][r]).bit_count() << (i + j)
-            res.append(acc)
-    return res
+    return [(l & r).bit_count() for r in rhs for l in lhs]
 
 
 def test_list(L, R, C, E):
-    """Mirror of the test_* functions in BISMOTests.hpp:
-    (name, nl, nr, nc[, lbits, rbits])."""
+    """Mirror of the test_* functions in BISMOTests.hpp: (name, nl, nr, nc)."""
     t = []
     for d in (2, 4, 8):
         t.append((f"binary_onchip_onetile_coldiv{d}", L, R, C * E // d))
-    for lb in (2, 4):  # unsigned multibit; memsize = min(lhs, rhs entries) = E
-        for rb in (2, 4):
-            nc = (C * E) // (max(lb, rb) * 8)
-            t.append((f"multibit_onchip_onetile_{lb}bx{rb}b", L, R, nc, lb, rb))
     t.append(("binary_size_independent_", 17, 7, 11))
     for ls in (2, 4):
         for rs in (2, 4):
@@ -130,16 +115,15 @@ def main():
            f"// dpaDimLHS={L} dpaDimRHS={R} dpaDimCommon={C} lhsEntriesPerMem={E}",
            "#pragma once", "#include <cstdint>", "",
            "struct PrecomputedResult {", "  const char *name;",
-           "  uint32_t nrows_lhs, nrows_rhs, ncols, nbits_lhs, nbits_rhs;", "  const int32_t *res;", "};", ""]
+           "  uint32_t nrows_lhs, nrows_rhs, ncols;", "  const int32_t *res;", "};", ""]
     entries = []
-    for i, (name, nl, nr, nc, *bits) in enumerate(test_list(L, R, C, E)):
-        lb, rb = bits or (1, 1)
-        res = golden(name, nl, nr, nc, lb, rb)
+    for i, (name, nl, nr, nc) in enumerate(test_list(L, R, C, E)):
+        res = golden(name, nl, nr, nc)
         out.append(f"static const int32_t g_pre_res_{i}[{len(res)}] = {{")
         for k in range(0, len(res), 16):
             out.append("  " + ", ".join(map(str, res[k:k + 16])) + ",")
         out.append("};")
-        entries.append(f'  {{"{name}", {nl}, {nr}, {nc}, {lb}, {rb}, g_pre_res_{i}}},')
+        entries.append(f'  {{"{name}", {nl}, {nr}, {nc}, g_pre_res_{i}}},')
     out += ["", "static const PrecomputedResult g_precomputed[] = {"] + entries + ["};", ""]
     open(a.out, "w").write("\n".join(out))
     print(f"wrote {len(entries)} golden results to {a.out} (L={L} R={R} C={C} E={E})")

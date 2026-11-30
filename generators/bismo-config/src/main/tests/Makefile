@@ -7,22 +7,18 @@ TEST_PATH = ../../../../../tests
 
 GCC=riscv64-unknown-linux-gnu-g++
 # GCC=riscv64-linux-gnu-g++
-GCC_FLAGS= -static -O2
+GCC_FLAGS= -static
 
 
 .DEFAULT_GOAL:=mmio-sw
 
-# golden results precomputed on the host; regenerated when the HW dims change
-mmio/testdata.hpp: mmio/gen_testdata.py ../scala/BISMOConfigs.scala
-	python3 mmio/gen_testdata.py
-
-mmio-sw: mmio/testdata.hpp
+mmio-sw:
 	cd mmio && $(GCC) $(GCC_FLAGS) main.cpp -o main
 	test -d mmio-out || mkdir mmio-out
 	cd mmio && time $(MMIO_SIM_PATH) --cycle-count pk ./main 2>&1 | tee ../mmio-out/bismo-log-clock.txt
 #.PHONY: overrides default file system behaviour where make tries to associate the command with a file. .PHONY tells make to do this association, thereby focusing on the goal
 
-mmio-sw-tiny: mmio/testdata.hpp
+mmio-sw-tiny:
 	cd mmio && $(GCC) $(GCC_FLAGS) main.cpp -o main
 	test -d mmio-out || mkdir mmio-out
 	cd mmio && time $(MMIO_TINY_SIM_PATH) --cycle-count pk ./main 2>&1 | tee ../mmio-out/bismo-log-clock-tiny.txt
@@ -32,7 +28,7 @@ test:
 	test -d mmio-out-test || mkdir mmio-out-test
 	cd mmio && time $(MMIO_SIM_DEBUG_PATH) --cycle-count pk ./test 2>&1 | tee ../mmio-out-test/bismo-log-clock.txt
 
-mmio-sw-debug: mmio/testdata.hpp
+mmio-sw-debug:
 	cd mmio && riscv64-linux-gnu-g++ -static main.cpp -o main
 	test -d mmio-debug-out || mkdir mmio-debug-out
 	cd mmio && time $(MMIO_SIM_DEBUG_PATH) --cycle-count --vcd=../mmio-debug-out/bismo-debug-clock.vcd pk ./main 2>&1 | tee ../mmio-debug-out/bismo-log-clock.txt
