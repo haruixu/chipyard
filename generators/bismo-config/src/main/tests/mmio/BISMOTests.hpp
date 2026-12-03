@@ -82,6 +82,34 @@ static void fillRandomBinary(BitSerialMatrix &m) {
   }
 }
 
+// Each test reseeds the PRNG from its name so gen_testdata.py can reproduce
+// the exact same matrices on the host.
+static uint64_t seedFromName(const string &name) {
+  uint64_t h = 0xCBF29CE484222325ull; // FNV-1a 64
+  for (unsigned char c : name) {
+    h ^= c;
+    h *= 0x100000001B3ull;
+  }
+  return h ? h : 0x9E3779B97F4A7C15ull; // xorshift state must be non-zero
+}
+
+// Golden results precomputed on the host by gen_testdata.py (optional).
+#if __has_include("testdata.hpp")
+#include "testdata.hpp"
+static const int32_t *findPrecomputed(const string &name, size_t nl, size_t nr,
+                                      size_t nc) {
+  for (const auto &p : g_precomputed)
+    if (name == p.name && p.nrows_lhs == nl && p.nrows_rhs == nr &&
+        p.ncols == nc)
+      return p.res;
+  return nullptr;
+}
+#else
+static const int32_t *findPrecomputed(const string &, size_t, size_t, size_t) {
+  return nullptr;
+}
+#endif
+
 // Fill a BitSerialMatrix with random values of its bit width. Binary unsigned
 // matrices take the fast path; anything else falls back to the generic one.
 static void fillRandom(BitSerialMatrix &m) {
@@ -100,9 +128,18 @@ bool test(string testName, BitSerialMatMulAccelDriver *acc, size_t nrows_lhs,
           size_t nbits_rhs = 1, bool sgn_lhs = false, bool sgn_rhs = false) {
   GEMMContext ctx = acc->allocGEMMContext(
       nrows_lhs, ncols, nrows_rhs, nbits_lhs, nbits_rhs, sgn_lhs, sgn_rhs);
+  g_xorshift_state = seedFromName(testName);
   fillRandom(ctx.lhs);
   fillRandom(ctx.rhs);
-  gemmBitSerial(ctx);
+  const bool binary = nbits_lhs == 1 && nbits_rhs == 1 && !sgn_lhs && !sgn_rhs;
+  const int32_t *pre =
+      binary ? findPrecomputed(testName, nrows_lhs, nrows_rhs, ncols) : nullptr;
+  static_assert(sizeof(ResultType) == sizeof(int32_t), "golden result type");
+  if (pre) {
+    memcpy(ctx.res, pre, nrows_lhs * nrows_rhs * sizeof(ResultType));
+  } else {
+    gemmBitSerial(ctx); // slow on the simulated core
+  }
   int32_t *accel_res = new int32_t[nrows_lhs * nrows_rhs];
 
 #if BISMO_VERBOSE
@@ -120,7 +157,7 @@ bool test(string testName, BitSerialMatMulAccelDriver *acc, size_t nrows_lhs,
       memcmp(ctx.res, accel_res, nrows_lhs * nrows_rhs * sizeof(ResultType));
   // one line per test; every cout goes host-side through pk, so keep it short
   cout << (res == 0 ? "PASS " : "FAIL ") << testName
-       << " cycles=" << (uint32_t)runner->getLastRuntimeCycles() << '\n';
+       << (pre ? "" : " (golden computed on-core)") << " cycles=" << (uint32_t)runner->getLastRuntimeCycles() << '\n';
   if (res == 0) {
     runner->write_json();
 #if BISMO_VERBOSE
@@ -212,5 +249,16 @@ bool test_binary_offchip_widerows_multitile(BitSerialMatMulAccelDriver *acc) {
       }
     }
   }
+  return all_OK;
+}
+
+// Realistic layer shapes, named lhs_rows x K x rhs_rows; gen_testdata.py
+// mirrors these names and shapes.
+bool test_binary_layers(BitSerialMatMulAccelDriver *acc) {
+  bool all_OK = true;
+  // conv layer as GEMM: 256 output channels, K = 3456, 169 output pixels
+  all_OK &= test("binary_conv_256x3456x169", acc, 256, 169, 3456);
+  // fully connected layer: 4096x4096 weights times one input vector
+  all_OK &= test("binary_fc_4096x4096x1", acc, 4096, 1, 4096);
   return all_OK;
 }

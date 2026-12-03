@@ -48,6 +48,7 @@ int main(int argc, char const *argv[]) {
   //all_OK &= test_binary_onchip_multitile(acc);
   //all_OK &= test_binary_offchip_multitile(acc);
   //all_OK &= test_binary_offchip_widerows_multitile(acc);
+  all_OK &= test_binary_layers(acc);
 
   if (all_OK) {
     cout << "All tests passed succesfully" << endl;

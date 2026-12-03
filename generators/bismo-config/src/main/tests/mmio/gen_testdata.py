@@ -84,6 +84,9 @@ def test_list(L, R, C, E):
                 nc = C * E * z
                 t.append((f"test_binary_offchip_widerows_multitile_{ls*L}x{nc}x{rs*R}",
                           ls * L, rs * R, nc))
+    # fixed layer shapes (test_binary_layers)
+    t.append(("binary_conv_256x3456x169", 256, 169, 3456))
+    t.append(("binary_fc_4096x4096x1", 4096, 1, 4096))
     return t
 
 
